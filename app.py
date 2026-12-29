@@ -7,14 +7,15 @@ from aiogram import Bot, Dispatcher
 from aiogram.filters import Command
 from aiogram.types import Message
 
+from ai_chat import ask_ai
+
 TOKEN = os.environ["TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 
-FLOOD_LIMIT = 6          # больше 6 = спам (7-е сообщение триггерит)
+FLOOD_LIMIT = 6          # больше 6 = спам
 FLOOD_WINDOW = 30        # за 30 секунд
 WATCH_ADMINS = set()     # пусто = все админы
 
-# Замороженные админы: username в нижнем регистре (без @) и id
 MUTED_USERNAMES = set()
 MUTED_IDS = set()
 
@@ -43,7 +44,6 @@ async def anti_spam(msg: Message):
     if user.id == OWNER_ID:
         return
 
-    # 1) Если уже заморожен — удаляем сразу
     if _is_muted(user):
         try:
             await bot.delete_message(msg.chat.id, msg.message_id)
@@ -51,13 +51,11 @@ async def anti_spam(msg: Message):
             pass
         return
 
-    # 2) Считаем флуд в окне
     now = time.time()
     posts[user.id] = [(t, mid) for t, mid in posts[user.id] if now - t < FLOOD_WINDOW]
     posts[user.id].append((now, msg.message_id))
 
     if len(posts[user.id]) > FLOOD_LIMIT:
-        # Удаляем все сообщения из окна
         for _, mid in posts[user.id]:
             try:
                 await bot.delete_message(msg.chat.id, mid)
@@ -65,7 +63,6 @@ async def anti_spam(msg: Message):
                 pass
         posts[user.id].clear()
 
-        # Замораживаем админа
         if user.username:
             MUTED_USERNAMES.add(user.username.lower())
         MUTED_IDS.add(user.id)
@@ -120,6 +117,19 @@ async def cmd_list(msg: Message):
         + "\nЗаморожены (id): "
         + (", ".join(str(i) for i in MUTED_IDS) or "—")
     )
+
+
+# === AI в личке бота ===
+@dp.message(lambda m: m.chat.type == "private")
+async def private_chat(msg: Message):
+    text = (msg.text or "").strip()
+    if not text:
+        return
+    if text.startswith("/"):
+        return
+    await bot.send_chat_action(msg.chat.id, "typing")
+    answer = await ask_ai(text)
+    await msg.answer(answer)
 
 
 async def main():
