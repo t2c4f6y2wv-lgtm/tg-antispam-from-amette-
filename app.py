@@ -9,7 +9,7 @@ from aiogram.types import Message
 TOKEN = os.environ["TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 
-FLOOD_LIMIT = 3
+FLOOD_LIMIT = 6
 FLOOD_WINDOW = 30
 WATCH_ADMINS = set()
 
@@ -28,19 +28,23 @@ async def anti_spam(msg: Message):
         return
 
     now = time.time()
-    posts[user.id] = [t for t in posts[user.id] if now - t < FLOOD_WINDOW]
-    posts[user.id].append(now)
+    posts[user.id] = [(t, mid) for t, mid in posts[user.id] if now - t < FLOOD_WINDOW]
+    posts[user.id].append((now, msg.message_id))
 
     if len(posts[user.id]) > FLOOD_LIMIT:
+        for _, mid in posts[user.id]:
+            try:
+                await bot.delete_message(msg.chat.id, mid)
+            except Exception:
+                pass
+        posts[user.id].clear()
         try:
-            await bot.delete_message(msg.chat.id, msg.message_id)
             await bot.send_message(
                 OWNER_ID,
-                f"⚠️ Удалён пост от {user.full_name} (id {user.id}) в «{msg.chat.title}» — флуд."
+                f"⚠️ Удалены все сообщения от {user.full_name} (id {user.id}) в «{msg.chat.title}» — флуд."
             )
-        except Exception as e:
-            await bot.send_message(OWNER_ID, f"Ошибка: {e}")
-        posts[user.id].clear()
+        except Exception:
+            pass
 
 async def main():
     await dp.start_polling(bot)
